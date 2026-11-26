@@ -107,7 +107,7 @@ const PAGE_NUMBERS_CSS = `
 // the only reliable approach.
 // ---------------------------------------------------------------------------
 const PAGEBREAK_RE = /<!--\s*pagebreak\s*-->/gi;
-const PAGEBREAK_DIV = '<div style="break-before: page;"></div>';
+const PAGEBREAK_DIV = '<div class="md2pdf-pagebreak" style="break-before: page;"></div>';
 
 function preprocessMarkdown(srcPath) {
   const raw = fs.readFileSync(srcPath, 'utf8');

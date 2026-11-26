@@ -121,6 +121,7 @@
   </noscript>
   <aside id="sidebar">
     <div id="sidebar-top">
+    <div id="sidebar-tools">
       <h1>md2pdf</h1>
     <p class="subtitle">Markdown → PDF in your browser</p>
 
@@ -158,27 +159,12 @@
     </div>
 
     <div class="option-row">
-      <label for="page-size">Page size</label>
-      <select id="page-size">
-        <option value="A4">A4</option>
-        <option value="Letter">Letter</option>
-        <option value="A3">A3</option>
-        <option value="B5">B5</option>
-      </select>
-    </div>
-
-    <div class="option-row">
       <label>Page zoom</label>
       <div style="display: flex; gap: 4px; align-items: center;">
         <button id="zoom-out" class="icon-btn">-</button>
         <span id="zoom-level" style="font-size: 0.8rem; min-width: 36px; text-align: center;">50%</span>
         <button id="zoom-in" class="icon-btn">+</button>
       </div>
-    </div>
-
-    <div class="option-row">
-      <label for="page-numbers-toggle">Page numbers</label>
-      <input type="checkbox" id="page-numbers-toggle">
     </div>
 
     <div class="option-row">
@@ -192,7 +178,88 @@
       <button id="apply-css">Apply</button>
     </details>
 
+    <button id="layout-btn" class="icon-btn" type="button" aria-controls="layout-panel" aria-expanded="false">Layout</button>
     <button id="export-zip-btn" class="icon-btn" type="button" title="Download the current draft as a .zip containing the Markdown file and its images" style="font-size:0.7rem; padding: 4px 8px; width: auto;">📦 Export .zip</button>
+    </div>
+
+    <form id="layout-panel" aria-labelledby="layout-heading" hidden>
+      <header class="layout-header">
+        <div>
+          <h2 id="layout-heading">Page layout</h2>
+          <p id="layout-summary"></p>
+        </div>
+        <button id="layout-done" class="icon-btn" type="button">Done</button>
+      </header>
+      <fieldset>
+        <legend>Paper</legend>
+        <div class="option-row">
+          <label for="page-size">Size</label>
+          <select id="page-size">
+            <option value="A4">A4</option>
+            <option value="Letter">Letter</option>
+            <option value="A3">A3</option>
+            <option value="B5">B5</option>
+          </select>
+        </div>
+        <div class="option-row">
+          <label for="page-orientation">Orientation</label>
+          <select id="page-orientation">
+            <option value="portrait">Portrait</option>
+            <option value="landscape">Landscape</option>
+          </select>
+        </div>
+        <label class="option-row" for="page-numbers-toggle">
+          Page numbers
+          <input type="checkbox" id="page-numbers-toggle">
+        </label>
+      </fieldset>
+      <fieldset id="page-margins" aria-describedby="margin-error">
+        <legend>Margins</legend>
+        <div class="option-row">
+          <label for="margin-unit">Unit</label>
+          <select id="margin-unit">
+            <option value="cm">cm</option>
+            <option value="in">in</option>
+          </select>
+        </div>
+        <div class="margin-fields">
+          <label for="margin-top">Top
+            <input id="margin-top" type="number" inputmode="decimal" min="0" step="any" value="2" required>
+          </label>
+          <label for="margin-right">Right
+            <input id="margin-right" type="number" inputmode="decimal" min="0" step="any" value="2.2" required>
+          </label>
+          <label for="margin-bottom">Bottom
+            <input id="margin-bottom" type="number" inputmode="decimal" min="0" step="any" value="2" required>
+          </label>
+          <label for="margin-left">Left
+            <input id="margin-left" type="number" inputmode="decimal" min="0" step="any" value="2.2" required>
+          </label>
+        </div>
+        <p id="margin-error" role="status" hidden></p>
+      </fieldset>
+      <fieldset>
+        <legend>Text</legend>
+        <div class="option-row">
+          <label for="page-font-size">Font size</label>
+          <select id="page-font-size">
+            <option value="9pt">9 pt</option>
+            <option value="10pt" selected>10 pt</option>
+            <option value="12pt">12 pt</option>
+            <option value="14pt">14 pt</option>
+          </select>
+        </div>
+        <div class="option-row">
+          <label for="page-line-height">Line spacing</label>
+          <select id="page-line-height">
+            <option value="1.4">Compact</option>
+            <option value="1.75" selected>Normal</option>
+            <option value="2">Double</option>
+          </select>
+        </div>
+      </fieldset>
+      <button id="layout-reset" class="layout-reset" type="button">Reset layout</button>
+    </form>
 
     <div id="print-zone">
       <button id="print-btn" disabled>Save as PDF</button>

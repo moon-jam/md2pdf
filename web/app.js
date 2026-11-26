@@ -14,7 +14,17 @@ const editorWordCount = document.getElementById('editor-word-count');
 const editorSelectionCount = document.getElementById('editor-selection-count');
 const previewFrameA  = document.getElementById('preview-frame-a');
 const previewFrameB  = document.getElementById('preview-frame-b');
+const layoutBtn      = document.getElementById('layout-btn');
+const layoutPanel    = document.getElementById('layout-panel');
+const layoutSummary  = document.getElementById('layout-summary');
+const sidebarTools   = document.getElementById('sidebar-tools');
 const pageSizeSelect = document.getElementById('page-size');
+const orientationSelect = document.getElementById('page-orientation');
+const marginUnitSelect = document.getElementById('margin-unit');
+const marginInputs   = [...document.querySelectorAll('#page-margins input')];
+const marginError    = document.getElementById('margin-error');
+const fontSizeSelect = document.getElementById('page-font-size');
+const lineHeightSelect = document.getElementById('page-line-height');
 const pageNumToggle  = document.getElementById('page-numbers-toggle');
 const customCssArea  = document.getElementById('custom-css');
 const applyCssBtn    = document.getElementById('apply-css');
@@ -48,6 +58,17 @@ const fileExplorer    = document.getElementById('file-explorer');
 const fileTree        = document.getElementById('file-tree');
 const explorerClose   = document.getElementById('explorer-close');
 const explorerToggle  = document.getElementById('explorer-toggle');
+
+const layoutSelects = [
+  [pageSizeSelect, 'md2pdf_pageSize'],
+  [orientationSelect, 'md2pdf_pageOrientation'],
+  [marginUnitSelect, 'md2pdf_marginUnit'],
+  [fontSizeSelect, 'md2pdf_pageFontSize'],
+  [lineHeightSelect, 'md2pdf_pageLineHeight'],
+];
+
+const PAPER_SIZE_MM = { A4: [210, 297], Letter: [215.9, 279.4], A3: [297, 420], B5: [176, 250] };
+let marginsMm = readMarginInputs();
 
 let activePreviewFrame = previewFrameA;
 let stagingPreviewFrame = previewFrameB;
@@ -761,6 +782,23 @@ function getSidebarW() {
   return parseFloat(getComputedStyle(document.body).getPropertyValue('--sidebar-w')) || 240;
 }
 
+function setLayoutOpen(open) {
+  document.body.classList.toggle('layout-open', open);
+  layoutPanel.hidden = !open;
+  sidebarTools.hidden = open;
+  layoutBtn.setAttribute('aria-expanded', String(open));
+
+  if (open) pageSizeSelect.focus();
+  else if (document.body.classList.contains('sidebar-collapsed')) sidebarToggleBtn.focus();
+  else layoutBtn.focus();
+}
+
+layoutBtn.addEventListener('click', () => setLayoutOpen(true));
+document.getElementById('layout-done').addEventListener('click', () => setLayoutOpen(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !layoutPanel.hidden && infoModal.hidden) setLayoutOpen(false);
+});
+
 document.addEventListener('mousemove', (e) => {
   if (isResizing) {
     const sw = getSidebarW();
@@ -793,7 +831,10 @@ document.addEventListener('mouseup', () => {
     if (sidebarResizer) sidebarResizer.classList.remove('resizing');
     setPreviewPointerEvents('');
     scheduleEditorRefresh();
-    if (dragCollapsedSidebar) maybeShowSidebarHint();
+    if (dragCollapsedSidebar) {
+      if (!layoutPanel.hidden) setLayoutOpen(false);
+      maybeShowSidebarHint();
+    }
   }
 });
 
@@ -849,6 +890,7 @@ if (sidebarToggleBtn) {
       document.body.style.setProperty('--sidebar-w', '240px');
     } else {
       document.body.classList.add('sidebar-collapsed');
+      if (!layoutPanel.hidden) setLayoutOpen(false);
     }
   });
 }
@@ -1110,8 +1152,11 @@ async function idbGet(key) {
 
 function saveLocalTextState() {
   localStorage.setItem('md2pdf_editor', cm.getValue());
-  localStorage.setItem('md2pdf_pageSize', pageSizeSelect.value);
-  localStorage.setItem('md2pdf_pageNum', pageNumToggle.checked ? 'true' : 'false');
+  if (marginError.hidden) {
+    for (const [select, key] of layoutSelects) localStorage.setItem(key, select.value);
+    localStorage.setItem('md2pdf_pageMargins', getMarginCss());
+    localStorage.setItem('md2pdf_pageNum', pageNumToggle.checked ? 'true' : 'false');
+  }
   localStorage.setItem('md2pdf_css', customCssArea.value);
   localStorage.setItem('md2pdf_zoom', currentZoom);
   localStorage.setItem('md2pdf_title', docTitle.value);
@@ -2359,9 +2404,74 @@ function readFileAsDataURL(file) {
 // ============================================================
 //  Settings
 // ============================================================
+function updateLayoutSummary(pages = 0) {
+  const orientation = orientationSelect.selectedOptions[0].textContent;
+  const count = pages ? ` · ${pages} ${pages === 1 ? 'page' : 'pages'}` : '';
+  layoutSummary.textContent = `${pageSizeSelect.value} · ${orientation}${count}`;
+}
+
+function marginUnitInMm() {
+  return marginUnitSelect.value === 'in' ? 25.4 : 10;
+}
+
+function readMarginInputs() {
+  const scale = marginUnitInMm();
+  return marginInputs.map(input => input.validity.valid
+    ? Math.round(input.valueAsNumber * scale * 100) / 100
+    : NaN);
+}
+
+function showMarginInputs() {
+  const scale = marginUnitInMm();
+  marginInputs.forEach((input, i) => {
+    input.value = Number((marginsMm[i] / scale).toFixed(4));
+  });
+}
+
+function validateMargins(values) {
+  if (values.some(value => !Number.isFinite(value) || value < 0)) {
+    return 'Enter a non-negative number for each margin.';
+  }
+
+  const [top, right, bottom, left] = values;
+  const [shortSide, longSide] = PAPER_SIZE_MM[pageSizeSelect.value];
+  const landscape = orientationSelect.value === 'landscape';
+  const width = landscape ? longSide : shortSide;
+  const height = landscape ? shortSide : longSide;
+  if (width - left - right < 10 || height - top - bottom < 10) {
+    return 'Reduce the margins to leave room for content on the page.';
+  }
+  return '';
+}
+
+function applyPageLayout(immediate) {
+  const nextMargins = readMarginInputs();
+  const error = validateMargins(nextMargins);
+  marginError.textContent = error;
+  marginError.hidden = !error;
+  updateLayoutSummary();
+  printBtn.disabled = true;
+  if (error) return;
+
+  marginsMm = nextMargins;
+  queueRender(immediate);
+  scheduleTextStateSave();
+}
+
+layoutPanel.addEventListener('input', (e) => {
+  if (marginInputs.includes(e.target)) applyPageLayout(false);
+});
+layoutPanel.addEventListener('change', (e) => {
+  if (marginInputs.includes(e.target)) return;
+  if (e.target === marginUnitSelect) showMarginInputs();
+  applyPageLayout(true);
+});
+document.getElementById('layout-reset').addEventListener('click', () => {
+  layoutPanel.reset();
+  applyPageLayout(true);
+});
+
 applyCssBtn.addEventListener('click', () => { queueRender(true); saveLocalTextState(); });
-pageNumToggle.addEventListener('change', () => { if (cm.getValue().trim()) queueRender(true); saveLocalTextState(); });
-pageSizeSelect.addEventListener('change', () => { if (cm.getValue().trim()) queueRender(true); saveLocalTextState(); });
 printBtn.addEventListener('click', () => {
   mascotFlyAwayAndReturn();
 
@@ -2444,12 +2554,10 @@ function cheapHash(s) {
   return h.toString(36);
 }
 
-function getRenderKey(rawMd) {
-  const css = customCssArea.value;
+function getRenderKey(rawMd, layoutCss, extraCss) {
   return cheapHash(rawMd) + ':' + rawMd.length + '|' +
-         pageSizeSelect.value + '|' +
-         (pageNumToggle.checked ? '1' : '0') + '|' +
-         cheapHash(css) + ':' + css.length;
+         layoutCss + '|' +
+         cheapHash(extraCss) + ':' + extraCss.length;
 }
 
 function flushQueuedRender() {
@@ -2503,6 +2611,23 @@ const PAGE_NUMBERS_CSS = `
     color: #57606a;
   }
 }`;
+
+function getMarginCss() {
+  return marginsMm.map(value => `${value}mm`).join(' ');
+}
+
+function getLayoutCss() {
+  return `@page {
+    size: ${pageSizeSelect.value} ${orientationSelect.value};
+    margin: ${getMarginCss()};
+  }
+  :root {
+    --font-size-base: ${fontSizeSelect.value};
+    --print-font-size: var(--font-size-base);
+    --line-height: ${lineHeightSelect.value};
+  }
+  ${pageNumToggle.checked ? PAGE_NUMBERS_CSS : ''}`;
+}
 
 // ------------------------------------------------------------------
 //  Pagebreak preprocessing  (mirrors bin/md2pdf.js exactly)
@@ -2812,7 +2937,11 @@ const PREVIEW_SHELL_DOC = `<!DOCTYPE html>
 <meta charset="UTF-8">
 <title>document</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css">
-<style>html, body { background: transparent; margin: 0; }</style>
+<style>
+html, body { background: transparent; margin: 0; }
+/* Paged.js rewrites selectors against the source, which has no page wrappers. */
+.pagedjs_page_content > div > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+</style>
 <script>
   window.PagedConfig = { auto: false };
 
@@ -2975,6 +3104,7 @@ function notifyMissingImages() {
 }
 
 async function render() {
+  if (!marginError.hidden) return;
   if (renderInFlight) {
     renderQueued = true;
     return;
@@ -2984,7 +3114,9 @@ async function render() {
 
   const rawMd = cm.getValue();
   const mdSrc = rawMd.trim();
-  const renderKey = getRenderKey(rawMd);
+  const layoutCss = getLayoutCss();
+  const extraCss = customCssArea.value.trim();
+  const renderKey = getRenderKey(rawMd, layoutCss, extraCss);
   clearRenderWaiters();
   const renderId = ++currentRenderId;
 
@@ -2996,6 +3128,7 @@ async function render() {
     isRendering = false;
     lastPageCount = 0;
     lastRenderKey = '';
+    updateLayoutSummary();
     statusEl.classList.remove('is-rendering');
     statusEl.innerHTML = '';
     finishRenderCycle();
@@ -3003,8 +3136,20 @@ async function render() {
   }
 
   if (renderKey === lastRenderKey) {
+    printBtn.disabled = false;
+    updateLayoutSummary(lastPageCount);
     finishRenderCycle();
     return;
+  }
+
+  function failRender(err) {
+    console.error('Render failed:', err);
+    showToast(`Preview render failed: ${err.message || err}`, { type: 'error', duration: 6000 });
+    clearRenderWaiters();
+    isRendering = false;
+    setMascotRendering(false);
+    updateStatusInfo();
+    finishRenderCycle();
   }
 
   try {
@@ -3018,11 +3163,7 @@ async function render() {
     const withImages    = resolveImages(preprocessed);
     const bodyHtml      = restoreMathSegments(markedObj.parse(withImages));
 
-    const pageSize   = pageSizeSelect.value;
     const baseCss    = await getBundledCSS();
-    const pageAtRule = `@page { size: ${pageSize}; margin: 20mm 22mm 20mm 22mm; }`;
-    const extraCss   = customCssArea.value.trim();
-    const pageNumCss = pageNumToggle.checked ? PAGE_NUMBERS_CSS : '';
 
     const isDark    = document.documentElement.getAttribute('data-theme') === 'dark';
     const viewerBg  = getPreviewBackgroundColor();
@@ -3040,7 +3181,7 @@ async function render() {
         if (renderId !== currentRenderId) return;
 
         swapPreviewFrames();
-        printBtn.disabled = false;
+        printBtn.disabled = !marginError.hidden || layoutCss !== getLayoutCss();
         isRendering = false;
         setMascotRendering(false);
         if (typeof pageCount === 'number' && pageCount > 0) {
@@ -3048,6 +3189,7 @@ async function render() {
         }
         lastRenderKey = renderKey;
         lastScrollPercent = targetScrollPercent;
+        if (!printBtn.disabled) updateLayoutSummary(lastPageCount);
         updateStatusInfo();
         mascotDo('celebrate');
         finishRenderCycle();
@@ -3061,9 +3203,7 @@ async function render() {
       if (e.data?.type === 'pagedjs-done') {
         finishRender(e.data.pages || 0);
       } else if (e.data?.type === 'pagedjs-error') {
-        console.error('Paged.js render error:', e.data.message);
-        showToast(`Preview render failed: ${e.data.message}`, { type: 'error', duration: 6000 });
-        finishRender(lastPageCount || 0);
+        failRender(new Error(e.data.message));
       }
     };
     window.addEventListener('message', pendingPagedDoneHandler);
@@ -3083,7 +3223,7 @@ async function render() {
       renderId,
       title: docTitle.value.trim() || 'document',
       html: bodyHtml,
-      css: [pageAtRule, baseCss, extraCss, pageNumCss, pagedCss].join('\n'),
+      css: [baseCss, layoutCss, extraCss, pagedCss].join('\n'),
       zoom: currentZoom,
       isDark,
     }, '*');
@@ -3091,17 +3231,10 @@ async function render() {
     // Fallback: if Paged.js never reports done (hung layout), recover after 10s
     if (renderFallbackTimer) clearTimeout(renderFallbackTimer);
     renderFallbackTimer = setTimeout(() => {
-      finishRender(lastPageCount || 0);
+      failRender(new Error('Pagination timed out. Try changing the layout or editing the document.'));
     }, 10000);
   } catch (err) {
-    console.error('Render failed:', err);
-    showToast(`Preview render failed: ${err.message || err}`, { type: 'error', duration: 6000 });
-    clearRenderWaiters();
-    printBtn.disabled = false;
-    isRendering = false;
-    setMascotRendering(false);
-    updateStatusInfo();
-    finishRenderCycle();
+    failRender(err);
   }
 }
 
@@ -3112,11 +3245,23 @@ async function render() {
 async function loadState() {
   try {
     // 1. Settings
-    const storedPageSize = localStorage.getItem('md2pdf_pageSize');
-    if (storedPageSize) pageSizeSelect.value = storedPageSize;
+    for (const [select, key] of layoutSelects) {
+      const saved = localStorage.getItem(key);
+      if (Array.from(select.options).some(option => option.value === saved)) select.value = saved;
+    }
+
+    const savedMargins = localStorage.getItem('md2pdf_pageMargins');
+    if (savedMargins) {
+      const [top, right = top, bottom = top, left = right] = savedMargins.trim().split(/\s+/)
+        .map(value => value.endsWith('mm') ? Number(value.slice(0, -2)) : NaN);
+      const restored = [top, right, bottom, left];
+      if (!validateMargins(restored)) marginsMm = restored;
+    }
+    showMarginInputs();
 
     const storedPageNum = localStorage.getItem('md2pdf_pageNum');
     if (storedPageNum) pageNumToggle.checked = (storedPageNum === 'true');
+    updateLayoutSummary();
 
     const storedCss = localStorage.getItem('md2pdf_css');
     if (storedCss) customCssArea.value = storedCss;

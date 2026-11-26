@@ -44,11 +44,14 @@ html, body {
 }
 
 /* ---------- Headings ---------- */
+/* Reset the gap on each element so it does not carry into nested sections. */
+* { --md2pdf-heading-gap: 1.6em; }
+
 h1, h2, h3, h4, h5, h6 {
   font-family:   var(--font-body);
   font-weight:   700;
   line-height:   1.35;
-  margin-top:    1.6em;
+  margin-top:    var(--md2pdf-heading-gap);
   margin-bottom: 0.5em;
   color:         var(--color-text);
 }
@@ -59,6 +62,20 @@ h3 { font-size: 1.2em; }
 h4 { font-size: 1.05em; }
 h5 { font-size: 0.95em; }
 h6 { font-size: 0.9em;  color: var(--color-subtle); }
+
+h1 + *, h2 + *, h3 + *, h4 + *, h5 + *, h6 + *,
+h1 + section > :first-child, h2 + section > :first-child, h3 + section > :first-child,
+h4 + section > :first-child, h5 + section > :first-child, h6 + section > :first-child {
+  --md2pdf-heading-gap: 0.5em;
+}
+
+/* The page margin already provides space above a heading at the top. */
+body > :first-child,
+body > section:first-child > :first-child,
+.md2pdf-pagebreak + *,
+.md2pdf-pagebreak + section > :first-child {
+  --md2pdf-heading-gap: 0;
+}
 
 /* ---------- Paragraphs ---------- */
 p {
@@ -249,7 +266,7 @@ dd { margin-left: 1.5em; color: var(--color-subtle); }
 /* ---------- Print / Vivliostyle specifics ---------- */
 @media print {
   body {
-    font-size: 10pt;
+    font-size: var(--print-font-size, 10pt);
   }
 
   h1, h2, h3 {
